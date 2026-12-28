@@ -76,10 +76,11 @@ a.btn{text-decoration:none;min-height:52px;margin:0 0 16px}
 .head .quiet{margin-left:auto}
 .card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .tick{display:none;position:absolute;top:8px;right:8px;z-index:1;width:32px;height:32px;border-radius:50%;place-items:center;background:var(--card);border:2px solid var(--edge);color:transparent}.tick svg{width:18px;height:18px;stroke-width:3}
-.picking .tick{display:grid}.picking .fav,.picking #plus{display:none}
+.picking .tick{display:grid}.picking .fav,.barred #plus{display:none}
 .picked .tick{background:var(--accent);border-color:var(--accent);color:var(--bg)}.picked .pic{outline:3px solid var(--accent);outline-offset:2px}
 #bar{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;background:var(--card);border-top:1px solid var(--line);padding:8px max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 8px) max(16px,env(safe-area-inset-left))}
-#bar .btn{flex:1 1 0;min-height:52px;padding:0 8px}#bar .bad{background:var(--red);border-color:var(--red);color:var(--bg)}
+#bar .btn{flex:1 1 0;min-height:52px;padding:0 8px}#bar .bad,#sure .bad{background:var(--red);border-color:var(--red);color:var(--bg)}
+.two{display:flex;gap:8px;margin-top:16px}.two .btn{flex:1 1 0;min-height:52px}.barred #toast{bottom:calc(env(safe-area-inset-bottom) + 84px)}
 </style></head><body>
 <div class="wrap">
   <header class="head"><h1>모아보기</h1><p id="count" role="status"></p><button class="quiet" id="pick" type="button">선택</button></header>
@@ -106,7 +107,8 @@ a.btn{text-decoration:none;min-height:52px;margin:0 0 16px}
   <p class="hint">이 화면에는 아무 자료도 들어 있지 않아요. 자료 보관함을 여는 열쇠를 이 폰에 등록하면 그때부터 보여요.</p>
   <label for="key">보관함 열쇠</label><input id="key" type="password" autocomplete="off" placeholder="github_pat_로 시작해요">
   <p class="hint bad" id="keyerr" role="alert"></p><button class="btn main wide" id="keygo">연결</button></form></dialog>
-<div id="bar" role="group" aria-label="고른 자료" hidden><button class="btn" id="all" type="button">전체 선택</button><button class="btn bad" id="wipe" type="button">지우기</button></div>
+<div id="bar" role="group" aria-label="고른 자료" hidden><button class="btn" id="all" type="button">전체 선택</button><button class="btn" id="back" type="button">되살리기</button><button class="btn bad" id="wipe" type="button">지우기</button></div>
+<dialog id="sure" aria-labelledby="surename"><div class="in"><h2 id="surename"></h2><p class="hint">사진도 함께 지워지고, 되돌릴 수 없어요.</p><div class="two"><button class="btn" type="button" data-shut>취소</button><button class="btn bad" type="button" id="yes">완전히 삭제</button></div></div></dialog>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -134,6 +136,7 @@ function apply(list,o){
   if(o.op==='add'){let d=list.find(x=>x.id===(o.to||o.id));
     if(!d){if(o.to)return;d={id:o.id,when:o.when,url:o.link,source:/instagram\.com/.test(o.link)?'Instagram':/threads\.(com|net)/.test(o.link)?'Threads':'그 외',memo:'',images:[],title:'',category:UNSORTED,summary:'',apply:'',tags:[],text:'',why:'',state:'link'};list.unshift(d)}
     if(o.memo)d.memo=d.memo?d.memo+'\n'+o.memo:o.memo;d.images=[...d.images,...o.images];if(o.memo||o.images.length)d.state='wait';return}
+  if(o.op==='purge'){const x=new Set(o.ids);list.splice(0,list.length,...list.filter(d=>!x.has(d.id)||!d.trash));return}
   if(o.ids){for(const id of o.ids)apply(list,{op:o.op,on:o.on,id});return}
   const d=list.find(x=>x.id===o.id);if(!d)return;
   if(o.op==='category'){d.category=o.name;if(d.state!=='wait')d.state='ok'}else if(o.op==='retry')d.state='wait';else d[o.op]=o.on}
@@ -160,7 +163,13 @@ async function sync(){
     else if(r.status!==404)throw 0}
   catch{if(!trouble)$('count').textContent='연결이 안 돼 마지막에 본 자료를 보여 드려요.'}
   timer=setTimeout(()=>document.hidden||sync(),ops.length||items.some(x=>x.state==='wait')?8000:60000)}
-document.addEventListener('visibilitychange',()=>document.hidden||sync());addEventListener('online',()=>sync());
+// 아이폰은 앱을 다시 열어도 예전에 받은 화면을 그대로 쓴다. 새 화면이 올라왔으면 하던 일이 없을 때 스스로 다시 연다.
+async function renew(){
+  try{const r=await fetch(location.pathname,{method:'HEAD',cache:'no-store'}), t=r.headers.get('last-modified');
+    if(!r.ok||!t||Date.parse(t)<=Date.parse(document.lastModified)+999||sessionStorage.getItem('moa-new')===t)return;
+    if(picked||sending||$('q').value||document.querySelector('dialog[open]'))return;
+    sessionStorage.setItem('moa-new',t);await fetch(location.pathname,{cache:'reload'});location.reload()}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();renew()}});addEventListener('online',()=>sync());
 function askKey(why){$('keyerr').textContent=why;if(!$('setup').open)$('setup').showModal()}
 $('setup').addEventListener('cancel',e=>e.preventDefault());
 $('keyform').onsubmit=async e=>{e.preventDefault();key=$('key').value.trim();$('keyerr').textContent='';$('keygo').disabled=true;
@@ -206,7 +215,7 @@ function card(d){
   const k=el('span','tick');k.append(icon('tick'));p.append(k);a.dataset.id=d.id;
   a.append(p,el('h2','',titleOf(d)),el('p','',stateOf(d)+(d.seen?' · 봤음':'')),o,s);cache.set(d.id,{key,node:a});return a}
 
-const VIEWS={'':['전체',d=>!d.trash],'*':['중요',d=>!d.trash&&d.star],'-':['지운 것',d=>d.trash]};
+const VIEWS={'':['전체',d=>!d.trash],'*':['중요',d=>!d.trash&&d.star],'-':['휴지통',d=>d.trash]};
 const groupOf=d=>d.state==='ok'?d.category:UNSORTED, test=c=>VIEWS[c]?VIEWS[c][1]:d=>!d.trash&&groupOf(d)===c.slice(1);
 function categories(){const m=new Map();for(const d of items)if(!d.trash)m.set(groupOf(d),(m.get(groupOf(d))||0)+1);
   return [...m].sort((a,b)=>(a[0]===UNSORTED)-(b[0]===UNSORTED)||b[1]-a[1])}
@@ -233,12 +242,14 @@ function draw(){
 let picked=null, shown=[], held=false;
 function mark(){
   if(picked)picked=new Set(shown.filter(id=>picked.has(id)));
-  const on=!!picked, n=picked?.size||0, back=cat==='-';document.body.classList.toggle('picking',on);$('bar').hidden=!on;
+  const on=!!picked, n=picked?.size||0, bin=cat==='-', bar=on||bin&&!!shown.length;
+  document.body.classList.toggle('picking',on);document.body.classList.toggle('barred',bar);$('bar').hidden=!bar;
   $('pick').hidden=!shown.length;$('pick').textContent=on?'취소':'선택';
   for(const c of $('list').querySelectorAll('.card')){const y=on&&picked.has(c.dataset.id), o=c.querySelector('.open');c.classList.toggle('picked',y);on?o.setAttribute('aria-pressed',y):o.removeAttribute('aria-pressed')}
-  if(!on)return;
-  $('count').textContent=n+'개 고름';$('all').textContent=n===shown.length?'선택 해제':'전체 선택';
-  $('wipe').disabled=!n;$('wipe').textContent=(back?'되살리기':'지우기')+(n?` (${n})`:'');$('wipe').classList.toggle('bad',!back);$('wipe').classList.toggle('main',back)}
+  if(on)$('count').textContent=n+'개 고름';
+  $('all').hidden=!on;$('all').textContent=n===shown.length?'선택 해제':'전체 선택';
+  $('back').hidden=!bin;$('back').textContent=on?'되살리기':'전체 되살리기';
+  $('wipe').textContent=bin?(on?'삭제':'전체 삭제'):'지우기'+(n?` (${n})`:'');$('back').disabled=$('wipe').disabled=on&&!n}
 function toggle(id){picked.has(id)?picked.delete(id):picked.add(id);mark()}
 function hold(b,id){let t, x, y;const stop=()=>clearTimeout(t);
   b.addEventListener('pointerdown',e=>{held=false;stop();if(picked||e.button)return;x=e.clientX;y=e.clientY;t=setTimeout(()=>{held=true;picked=new Set([id]);mark()},450)});
@@ -247,8 +258,11 @@ function hold(b,id){let t, x, y;const stop=()=>clearTimeout(t);
   b.addEventListener('contextmenu',e=>e.preventDefault())}
 $('pick').onclick=()=>{picked=picked?null:new Set();draw()};
 $('all').onclick=()=>{picked=new Set(picked.size===shown.length?[]:shown);mark()};
-$('wipe').onclick=()=>{const ids=[...picked], on=cat!=='-';picked=null;change({op:'trash',ids,on});
-  toast(ids.length+(on?'개를 지웠어요.':'개를 되살렸어요.'),'되돌리기',()=>change({op:'trash',ids,on:!on}))};
+const chosen=()=>picked?[...picked]:[...shown];   // 휴지통에서 고르지 않고 누르면 보이는 것 전부
+function move(ids,on){picked=null;change({op:'trash',ids,on});toast(ids.length+(on?'개를 휴지통으로 옮겼어요.':'개를 되살렸어요.'),'되돌리기',()=>change({op:'trash',ids,on:!on}))}
+$('back').onclick=()=>move(chosen(),false);
+$('wipe').onclick=()=>{const ids=chosen();if(cat!=='-')return move(ids,true);
+  $('surename').textContent=ids.length+'개를 완전히 삭제할까요?';$('yes').onclick=()=>{$('sure').close();picked=null;change({op:'purge',ids});toast(ids.length+'개를 완전히 삭제했어요.')};$('sure').showModal()};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&picked&&!document.querySelector('dialog[open]')){picked=null;draw()}});
 
 // 자리가 바뀐 카드만 옮긴다. 옮기면 미리보기 창이 처음부터 다시 불러와지기 때문이다.
@@ -277,7 +291,7 @@ function fill(id){
   t.append(button('캡처·메모 더하기','btn',()=>{$('view').close();openAdd(d)}),button(d.seen?'안 본 것으로':'봤음으로','btn',()=>change({op:'seen',id,on:!d.seen})));
   if(d.state==='fail'||d.state==='ok')t.append(button('AI가 다시 정리','btn',()=>change({op:'retry',id})));
   t.append(d.trash?button('되살리기','btn',async()=>{if(await change({op:'trash',id,on:false})){$('view').close();toast('되살렸어요.')}}):
-    button('지우기','btn bad',async()=>{if(await change({op:'trash',id,on:true})){$('view').close();toast('지웠어요.','되돌리기',()=>change({op:'trash',id,on:false}))}}));
+    button('지우기','btn bad',async()=>{if(await change({op:'trash',id,on:true})){$('view').close();toast('휴지통으로 옮겼어요.','되돌리기',()=>change({op:'trash',id,on:false}))}}));
   out.push(t);
   if(big.childNodes.length)out.splice(2,0,big);b.replaceChildren(...out)}
 
@@ -313,5 +327,5 @@ $('view').onclick=e=>{if(e.target===$('view'))$('view').close()};
 function fromHash(){const l=new URLSearchParams(location.hash.slice(1)).get('link');if(!l||!key)return;history.replaceState(null,'',location.pathname);openAdd();$('link').value=l;tip()}
 addEventListener('hashchange',fromHash);
 let wide=innerWidth;addEventListener('resize',()=>{if(innerWidth!==wide){wide=innerWidth;draw()}});
-rebuild();sync();fromHash();
+rebuild();sync();fromHash();renew();
 </script></body></html>
