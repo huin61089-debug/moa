@@ -329,3 +329,67 @@ addEventListener('hashchange',fromHash);
 let wide=innerWidth;addEventListener('resize',()=>{if(innerWidth!==wide){wide=innerWidth;draw()}});
 rebuild();sync();fromHash();renew();
 </script></body></html>
+<script>
+/* JSON 일괄 가져오기: {"items":[{source,id,url,author,title,caption,media_type,collection,created_at}]} 형식을 보관함(moa-data)의 items.json에 병합한다. url/id 중복은 건너뛰고, collection은 카테고리로, 없으면 미분류로 둔다. 썸네일은 기존 카드의 embed 미리보기가 url에서 표시한다. */
+(function(){
+var API='https://api.github.com/repos/huin61089-debug/moa-data/contents/items.json';
+function token(){for(var i=0;i<localStorage.length;i++){var v=localStorage.getItem(localStorage.key(i))||'';var m=v.match(/github_pat_[A-Za-z0-9_]+/);if(m)return m[0];}return '';}
+function b64enc(s){var bytes=new TextEncoder().encode(s),bin='';for(var i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin);}
+function b64dec(s){var bin=atob(String(s||'').replace(/\s/g,'')),bytes=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder().decode(bytes);}
+function headers(){return {'Authorization':'Bearer '+token(),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};}
+function normUrl(u){return String(u||'').trim().replace(/\/+$/,'');}
+function whenOf(x){var v=x.created_at;if(typeof v==='number'&&v>0)return v>1e12?Math.floor(v/1000):Math.floor(v);var t=Date.parse(v||'');return isNaN(t)?Math.floor(Date.now()/1000):Math.floor(t/1000);}
+function sourceOf(x,url){var s=String(x.source||'').toLowerCase();if(s.indexOf('insta')>=0||url.indexOf('instagram.com')>=0)return 'instagram';if(s.indexOf('thread')>=0||url.indexOf('threads.')>=0)return 'threads';return 'etc';}
+async function importJson(file){
+if(!token()){alert('먼저 보관함 열쇠로 연결해 주세요.');return;}
+var parsed=JSON.parse(await file.text());
+var list=Array.isArray(parsed)?parsed:parsed.items;
+if(!Array.isArray(list))throw new Error('JSON 안에 items 배열이 없어요.');
+var res=await fetch(API,{headers:headers()});
+var sha,existing=[],wrapper=null;
+if(res.status!==404){
+if(!res.ok)throw new Error('보관함을 읽지 못했어요 ('+res.status+').');
+var data=await res.json();sha=data.sha;
+var cur=JSON.parse(b64dec(data.content));
+if(Array.isArray(cur))existing=cur;else{wrapper=cur;existing=Array.isArray(cur.items)?cur.items:[];}
+}
+var seenUrl={},seenId={};
+existing.forEach(function(d){if(d.url)seenUrl[normUrl(d.url)]=1;if(d.id)seenId[d.id]=1;});
+var added=[],skipped=0;
+list.forEach(function(x){
+var url=String((x&&x.url)||'').trim();
+var id='imp-'+sourceOf(x||{},url)+'-'+String((x&&x.id)||normUrl(url));
+if(!url||seenUrl[normUrl(url)]||seenId[id]){skipped++;return;}
+seenUrl[normUrl(url)]=1;seenId[id]=1;
+var caption=String(x.caption||'');
+var title=String(x.title||'').trim()||caption.split('\n')[0].slice(0,80)||String(x.author||'')||'제목 없음';
+added.push({id:id,when:whenOf(x),source:sourceOf(x,url),url:url,images:[],title:title,summary:caption.slice(0,300),apply:'',memo:x.author?('@'+x.author):'',text:caption,category:String(x.collection||'').trim()||'미분류',tags:x.media_type?[String(x.media_type)]:[],fav:false,trash:false,state:'ok'});
+});
+if(added.length){
+var merged=existing.concat(added);
+var payload=wrapper?Object.assign({},wrapper,{items:merged}):merged;
+var body={message:'JSON 일괄 가져오기 '+added.length+'개',content:b64enc(JSON.stringify(payload))};
+if(sha)body.sha=sha;
+var put=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},headers()),body:JSON.stringify(body)});
+if(!put.ok){var msg='';try{msg=(await put.json()).message||'';}catch(e){}throw new Error('저장하지 못했어요 ('+put.status+') '+msg);}
+}
+alert('가져오기 완료: '+added.length+'개 추가, '+skipped+'개 건너뜀(중복 또는 링크 없음).');
+location.reload();
+}
+var input=document.createElement('input');
+input.type='file';input.accept='.json,application/json';input.style.display='none';
+input.setAttribute('aria-label','JSON 파일 선택');
+var btn=document.createElement('button');
+btn.type='button';btn.textContent='JSON 가져오기';
+btn.style.cssText='position:fixed;left:16px;bottom:16px;z-index:60;padding:12px 16px;border-radius:999px;border:1px solid #888;background:#fff;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
+btn.addEventListener('click',function(){input.click();});
+input.addEventListener('change',async function(){
+var f=input.files&&input.files[0];input.value='';if(!f)return;
+btn.disabled=true;btn.textContent='가져오는 중…';
+try{await importJson(f);}catch(e){alert('가져오기 실패: '+(e&&e.message?e.message:e));}
+btn.disabled=false;btn.textContent='JSON 가져오기';
+});
+document.body.appendChild(input);
+document.body.appendChild(btn);
+})();
+</script>
