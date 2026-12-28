@@ -72,9 +72,17 @@ a.btn{text-decoration:none;min-height:52px;margin:0 0 16px}
 #toast{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);display:flex;align-items:center;gap:8px;width:max-content;max-width:92vw;padding:8px 16px;border-radius:12px;background:var(--primary);color:var(--on)}
 #toast button{color:inherit;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 여러 개 고르기 */
+.head .quiet{margin-left:auto}
+.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tick{display:none;position:absolute;top:8px;right:8px;z-index:1;width:32px;height:32px;border-radius:50%;place-items:center;background:var(--card);border:2px solid var(--edge);color:transparent}.tick svg{width:18px;height:18px;stroke-width:3}
+.picking .tick{display:grid}.picking .fav,.picking #plus{display:none}
+.picked .tick{background:var(--accent);border-color:var(--accent);color:var(--bg)}.picked .pic{outline:3px solid var(--accent);outline-offset:2px}
+#bar{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;background:var(--card);border-top:1px solid var(--line);padding:8px max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 8px) max(16px,env(safe-area-inset-left))}
+#bar .btn{flex:1 1 0;min-height:52px;padding:0 8px}#bar .bad{background:var(--red);border-color:var(--red);color:var(--bg)}
 </style></head><body>
 <div class="wrap">
-  <header class="head"><h1>모아보기</h1><p id="count" role="status"></p></header>
+  <header class="head"><h1>모아보기</h1><p id="count" role="status"></p><button class="quiet" id="pick" type="button">선택</button></header>
   <div id="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg><input id="q" type="search" placeholder="제목, 내용, 메모에서 찾기" aria-label="찾기" autocomplete="off"></div>
   <div id="cats" role="group" aria-label="카테고리"></div>
   <div id="tools" hidden style="margin-bottom:16px"><select id="src" aria-label="출처"><option value="">모든 출처</option><option value="Instagram">인스타그램</option><option value="Threads">쓰레드</option><option value="그 외">그 외</option></select><button class="btn" id="again" type="button">카테고리 다시 나누기</button></div>
@@ -98,6 +106,7 @@ a.btn{text-decoration:none;min-height:52px;margin:0 0 16px}
   <p class="hint">이 화면에는 아무 자료도 들어 있지 않아요. 자료 보관함을 여는 열쇠를 이 폰에 등록하면 그때부터 보여요.</p>
   <label for="key">보관함 열쇠</label><input id="key" type="password" autocomplete="off" placeholder="github_pat_로 시작해요">
   <p class="hint bad" id="keyerr" role="alert"></p><button class="btn main wide" id="keygo">연결</button></form></dialog>
+<div id="bar" role="group" aria-label="고른 자료" hidden><button class="btn" id="all" type="button">전체 선택</button><button class="btn bad" id="wipe" type="button">지우기</button></div>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -125,6 +134,7 @@ function apply(list,o){
   if(o.op==='add'){let d=list.find(x=>x.id===(o.to||o.id));
     if(!d){if(o.to)return;d={id:o.id,when:o.when,url:o.link,source:/instagram\.com/.test(o.link)?'Instagram':/threads\.(com|net)/.test(o.link)?'Threads':'그 외',memo:'',images:[],title:'',category:UNSORTED,summary:'',apply:'',tags:[],text:'',why:'',state:'link'};list.unshift(d)}
     if(o.memo)d.memo=d.memo?d.memo+'\n'+o.memo:o.memo;d.images=[...d.images,...o.images];if(o.memo||o.images.length)d.state='wait';return}
+  if(o.ids){for(const id of o.ids)apply(list,{op:o.op,on:o.on,id});return}
   const d=list.find(x=>x.id===o.id);if(!d)return;
   if(o.op==='category'){d.category=o.name;if(d.state!=='wait')d.state='ok'}else if(o.op==='retry')d.state='wait';else d[o.op]=o.on}
 function rebuild(){
@@ -181,8 +191,8 @@ const fit=new ResizeObserver(a=>{for(const x of a){const f=x.target.querySelecto
 // 화면에 가까워지면 미리보기 창을 만든다.
 const soon=new IntersectionObserver(a=>{for(const x of a)if(x.isIntersecting){const p=x.target;soon.unobserve(p);const f=frame(p.dataset.src);f.tabIndex=-1;f.setAttribute('aria-hidden','true');p.prepend(f);fit.observe(p)}},{rootMargin:'300px'});
 const cache=new Map();
-const ICONS={star:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z',Instagram:'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077',Threads:'M18.263 11.097c-.03-3.486-1.92-5.586-5.111-5.586-2.13 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543 1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.99 4.804 3.99c3.139 0 5.013-2.115 5.781-4.735.798.361 1.348 1.204 1.348 2.47 0 3.387-3.907 5.232-7.22 5.232-4.885 0-8.077-3.207-8.077-8.424 0-6.392 4.223-10.487 9.9-10.487 3.808 0 5.69 1.671 6.97 3.914l2.108-1.475C21.44 2.078 18.331 0 13.663 0 6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066 4.878 0 9.809-2.846 9.809-7.716 0-2.545-1.46-4.231-3.569-5.187m-6.33 4.855c-1.077 0-2.026-.512-2.026-1.453 0-1.483 1.822-1.934 3.606-1.934.678 0 1.34.045 1.927.173-.422 1.927-1.671 3.215-3.508 3.214Z'};
-function icon(name){const N='http://www.w3.org/2000/svg', v=document.createElementNS(N,'svg'), g=document.createElementNS(N,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('aria-hidden','true');if(name!=='star')v.setAttribute('class','brand');g.setAttribute('d',ICONS[name]);v.append(g);return v}
+const ICONS={tick:'M5 12.5l4.5 4.5L19 7.5',star:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z',Instagram:'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077',Threads:'M18.263 11.097c-.03-3.486-1.92-5.586-5.111-5.586-2.13 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543 1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.99 4.804 3.99c3.139 0 5.013-2.115 5.781-4.735.798.361 1.348 1.204 1.348 2.47 0 3.387-3.907 5.232-7.22 5.232-4.885 0-8.077-3.207-8.077-8.424 0-6.392 4.223-10.487 9.9-10.487 3.808 0 5.69 1.671 6.97 3.914l2.108-1.475C21.44 2.078 18.331 0 13.663 0 6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066 4.878 0 9.809-2.846 9.809-7.716 0-2.545-1.46-4.231-3.569-5.187m-6.33 4.855c-1.077 0-2.026-.512-2.026-1.453 0-1.483 1.822-1.934 3.606-1.934.678 0 1.34.045 1.927.173-.422 1.927-1.671 3.215-3.508 3.214Z'};
+function icon(name){const N='http://www.w3.org/2000/svg', v=document.createElementNS(N,'svg'), g=document.createElementNS(N,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('aria-hidden','true');if(name!=='star'&&name!=='tick')v.setAttribute('class','brand');g.setAttribute('d',ICONS[name]);v.append(g);return v}
 function star(){const i=el('i');i.append(icon('star'));return i}
 function card(d){
   const key=JSON.stringify(d), had=cache.get(d.id);if(had?.key===key)return had.node;
@@ -191,8 +201,9 @@ function card(d){
   else if(src){p.dataset.src=src;soon.observe(p)}
   else p.append(el('div','word',titleOf(d)));
   if(ICONS[d.source]){const f=el('span','from');f.append(icon(d.source));p.append(f)}
-  const o=button('','open',()=>show(d.id));o.setAttribute('aria-label',`${titleOf(d)}, ${NAMES[d.source]} 자세히 보기`);
+  const o=button('','open',()=>{if(held){held=false;return}picked?toggle(d.id):show(d.id)});hold(o,d.id);o.setAttribute('aria-label',`${titleOf(d)}, ${NAMES[d.source]} 자세히 보기`);
   const s=button('','fav',()=>change({op:'star',id:d.id,on:!d.star}));s.append(star());s.setAttribute('aria-label','중요');s.setAttribute('aria-pressed',!!d.star);
+  const k=el('span','tick');k.append(icon('tick'));p.append(k);a.dataset.id=d.id;
   a.append(p,el('h2','',titleOf(d)),el('p','',stateOf(d)+(d.seen?' · 봤음':'')),o,s);cache.set(d.id,{key,node:a});return a}
 
 const VIEWS={'':['전체',d=>!d.trash],'*':['중요',d=>!d.trash&&d.star],'-':['지운 것',d=>d.trash]};
@@ -213,9 +224,32 @@ function draw(){
     fold.textContent=hid?`더 보기 +${hid}`:'더 보기'}
   const words=$('q').value.toLowerCase().split(/\s+/).filter(Boolean), src=$('src').value;
   const hit=items.filter(test(cat)).filter(d=>!src||d.source===src).filter(d=>{const t=[d.title,d.summary,d.apply,d.memo,d.text,d.category,...d.tags].join(' ').toLowerCase();return words.every(w=>t.includes(w))});
-  $('count').textContent=trouble||hit.length+'개';
-  if(hit.length)return arrange($('list'),hit.map(card));
+  $('count').textContent=trouble||hit.length+'개';shown=hit.map(d=>d.id);
+  if(hit.length){arrange($('list'),hit.map(card));return mark()}
+  picked=null;mark();
   const e=el('div','empty');e.append(el('b','',items.length?'찾는 자료가 없어요':'아직 모아 둔 것이 없어요'),el('span','',items.length?'다른 낱말이나 카테고리로 찾아보세요.':'릴스·쓰레드 링크나 캡처를 넣으면 AI가 읽고 나눠 둡니다.'));if(!items.length)e.append(button('첫 자료 넣기','btn main',()=>openAdd()));$('list').replaceChildren(e)}
+
+// 여러 개 고르기: 카드를 꾹 누르거나 '선택'을 누른다. 화면에 보이는 것만 고를 수 있다(안 보이는 것이 지워지지 않게).
+let picked=null, shown=[], held=false;
+function mark(){
+  if(picked)picked=new Set(shown.filter(id=>picked.has(id)));
+  const on=!!picked, n=picked?.size||0, back=cat==='-';document.body.classList.toggle('picking',on);$('bar').hidden=!on;
+  $('pick').hidden=!shown.length;$('pick').textContent=on?'취소':'선택';
+  for(const c of $('list').querySelectorAll('.card')){const y=on&&picked.has(c.dataset.id), o=c.querySelector('.open');c.classList.toggle('picked',y);on?o.setAttribute('aria-pressed',y):o.removeAttribute('aria-pressed')}
+  if(!on)return;
+  $('count').textContent=n+'개 고름';$('all').textContent=n===shown.length?'선택 해제':'전체 선택';
+  $('wipe').disabled=!n;$('wipe').textContent=(back?'되살리기':'지우기')+(n?` (${n})`:'');$('wipe').classList.toggle('bad',!back);$('wipe').classList.toggle('main',back)}
+function toggle(id){picked.has(id)?picked.delete(id):picked.add(id);mark()}
+function hold(b,id){let t, x, y;const stop=()=>clearTimeout(t);
+  b.addEventListener('pointerdown',e=>{held=false;stop();if(picked||e.button)return;x=e.clientX;y=e.clientY;t=setTimeout(()=>{held=true;picked=new Set([id]);mark()},450)});
+  b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()});
+  for(const k of ['pointerup','pointercancel','pointerleave'])b.addEventListener(k,stop);
+  b.addEventListener('contextmenu',e=>e.preventDefault())}
+$('pick').onclick=()=>{picked=picked?null:new Set();draw()};
+$('all').onclick=()=>{picked=new Set(picked.size===shown.length?[]:shown);mark()};
+$('wipe').onclick=()=>{const ids=[...picked], on=cat!=='-';picked=null;change({op:'trash',ids,on});
+  toast(ids.length+(on?'개를 지웠어요.':'개를 되살렸어요.'),'되돌리기',()=>change({op:'trash',ids,on:!on}))};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&picked&&!document.querySelector('dialog[open]')){picked=null;draw()}});
 
 // 자리가 바뀐 카드만 옮긴다. 옮기면 미리보기 창이 처음부터 다시 불러와지기 때문이다.
 function arrange(box,nodes){const keep=new Set(nodes);for(const c of [...box.children])if(!keep.has(c))c.remove();
