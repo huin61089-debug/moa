@@ -535,3 +535,20 @@ timer=setTimeout(function(){timer=null;apply();},100);
 }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+<script>/* 넣기 버튼 숨김 보정: 버튼 문구가 '+넣기' 형태라 위 토글 대상에 포함되지 않던 것을 같은 옵션으로 숨긴다. */
+(function(){
+var KEY='moa-show-add-buttons';
+function apply(){
+var show=localStorage.getItem(KEY)==='1';
+document.querySelectorAll('button').forEach(function(b){
+var t=b.textContent.replace(/\s+/g,'');
+if(t==='+넣기'||t==='넣기')b.style.display=show?'':'none';
+});
+}
+var toggle=document.querySelector('button[aria-label="추가 버튼 보이기/숨기기"]');
+if(toggle)toggle.addEventListener('click',function(){setTimeout(apply,0);});
+apply();
+var timer=null;
+new MutationObserver(function(){if(timer)return;timer=setTimeout(function(){timer=null;apply();},100);}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
