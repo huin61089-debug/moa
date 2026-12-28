@@ -396,3 +396,25 @@ document.body.appendChild(btn);
 <script>/* 파일 선택칸을 버튼 위에 보이게 둔다(접근성·업로드 도구 호환). */
 (function(){var i=document.querySelector('input[aria-label="JSON 파일 선택"]');if(i){i.style.display='block';i.style.cssText='position:fixed;left:16px;bottom:64px;z-index:60;max-width:230px;background:#fff;color:#111;border:1px solid #888;border-radius:12px;padding:6px';}})();
 </script>
+<script>/* 출처 값 보정: 앱은 'Instagram'/'Threads'/'그 외'를 쓴다. 가져온 항목의 소문자 값을 한 번 고친다. */
+(function(){
+if(sessionStorage.getItem('moa-src-fix'))return;
+var API='https://api.github.com/repos/huin61089-debug/moa-data/contents/items.json';
+function token(){for(var i=0;i<localStorage.length;i++){var m=(localStorage.getItem(localStorage.key(i))||'').match(/github_pat_[A-Za-z0-9_]+/);if(m)return m[0];}return '';}
+if(!token())return;
+function b64enc(s){var b=new TextEncoder().encode(s),bin='';for(var i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(bin);}
+function b64dec(s){var bin=atob(String(s||'').replace(/\s/g,'')),b=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return new TextDecoder().decode(b);}
+var H={'Authorization':'Bearer '+token(),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+fetch(API,{headers:H}).then(function(r){return r.ok?r.json():null;}).then(function(data){
+if(!data){sessionStorage.setItem('moa-src-fix','1');return;}
+var cur=JSON.parse(b64dec(data.content));
+var items=Array.isArray(cur)?cur:cur.items;
+var changed=0;
+(items||[]).forEach(function(d){var map={instagram:'Instagram',threads:'Threads',etc:'그 외'};if(map[d.source]){d.source=map[d.source];changed++;}});
+sessionStorage.setItem('moa-src-fix','1');
+if(!changed)return;
+var payload=Array.isArray(cur)?items:Object.assign({},cur,{items:items});
+return fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify({message:'가져온 항목 출처 값 보정 '+changed+'개',content:b64enc(JSON.stringify(payload)),sha:data.sha})}).then(function(r){if(r.ok)location.reload();});
+}).catch(function(){});
+})();
+</script>
